@@ -196,6 +196,13 @@ footer a{color:var(--ink)}
 .hzseg button[aria-pressed=true]{background:#2563eb}
 .filters{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 10px;align-items:center}
 .tbl{border:1px solid var(--line);border-radius:20px;padding:6px 8px;background:#fff}
+.pager{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px;padding:14px 8px 8px;font-family:"Sarabun","TH Sarabun New",sans-serif}
+.pager button{min-width:36px;min-height:36px;padding:0 10px;border:0;border-radius:999px;background:none;color:var(--blue);font:500 15px/1 inherit;cursor:pointer}
+.pager button:hover{background:var(--panel2)}
+.pager button[aria-current=page]{background:var(--ink);color:#fff;cursor:default}
+.pager button:disabled{color:var(--dim);cursor:default;background:none}
+.pager button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.pager .info{width:100%;text-align:center;color:var(--mute);font-size:13px;margin-top:4px}
 .tbl caption{caption-side:top;text-align:left;padding:10px 12px 4px;font-weight:500;color:var(--ink)}
 tr.grp td{background:var(--panel);font-weight:500;color:var(--mute);font-size:13px}
 .fcv{color:var(--fc)}.fcv small{display:block;color:#64748b;font-size:11.5px}
@@ -747,6 +754,8 @@ const isEx = e => e && e.censor === 'none' && e.value > STD;
 const cOf = e => e.censor === 'none' ? e.value : 0.007;
 function obsAt(sid, t){ const list = H[sid] || [], o = ST[sid] || {}, w = WINDOW[o.network] || 40; let e = null;
   for(const x of list){ if(x.t_mid <= t) e = x; else break; } return e && days(t, e.t_mid) <= w ? e : null; }
+function btAt(sid, t){ const o = ST[sid] || {}, w = WINDOW[o.network] || 40; let b = null;
+  for(const x of BT[sid] || []){ if(x.t <= t) b = x; else break; } return b && days(t, b.t) <= w ? b : null; }
 const lastObs = sid => (H[sid] || []).slice(-1)[0];
 function inPoly(x, y, r){ let c=false; for(let i=0,j=r.length-1;i<r.length;j=i++){ const [xi,yi]=r[i],[xj,yj]=r[j]; if(((yi>y)!==(yj>y)) && x < (xj-xi)*(y-yi)/(yj-yi)+xi) c=!c; } return c; }
 function centroid(p){ const r = p.rings.reduce((a,b)=>b.length>a.length?b:a); let sx=0,sy=0; for(const [x,y] of r){sx+=x;sy+=y;} return [sx/r.length, sy/r.length]; }
@@ -781,7 +790,7 @@ function prepRiver(rv){ const p = rv.pts, km = [0];
   rv.anc = Object.entries(rv.anchors).map(([s,i]) => ({s, i})).sort((a,b) => a.i - b.i); }
 const GAP_KM = 150, TAIL_KM = 30, HEAD_KM = 15;
 function profileOf(rv, vf){
-  const a = rv.anc.map(x => { const v = vf(x.s); if(!v || v.low) return null; return {i:x.i, l:Math.log(v.c)}; }).filter(Boolean);
+  const a = rv.anc.map(x => { const v = vf(x.s); if(!v) return null; return {i:x.i, l:Math.log(v.c)}; }).filter(Boolean);
   const out = new Array(rv.pts.length).fill(null); if(!a.length) return out; const km = rv.km;
   for(let i=0;i<out.length;i++){
     if(i < a[0].i){ out[i] = km[a[0].i] - km[i] <= HEAD_KM ? Math.exp(a[0].l) : null; continue; }
@@ -834,6 +843,7 @@ class RiverMap {
     return `<div>${m === 'fc' ? 'ค่าพยากรณ์ P50' : m === 'cmp' ? 'สารหนู ซ้าย = จริง ขวา = พยากรณ์' : 'ค่าตรวจวัดจริง'} (มก./ล.)</div><div class="ramp"></div><div class="ramp-l"><span>&lt;0.01</span><span>0.03</span><span>0.1</span><span>0.3</span></div>
       <div class="key"><i style="background:${m === 'fc' ? 'rgba(37,99,235,.18);border:1px solid #2563eb' : 'rgba(220,38,38,.18);border:1px solid #dc2626'}"></i>${m === 'fc' ? 'โอกาสเกินมาตรฐาน ≥ 50%' : 'พื้นที่สีแดง: จุดตรวจเกินมาตรฐาน'}</div>
       <div class="key"><i style="background:rgba(234,88,12,.1);border:1px solid #ea580c"></i>${m === 'fc' ? 'โอกาสเกิน 25–50%' : 'เฝ้าระวัง: เคยเกินใน 3 ครั้งก่อน'}</div>
+      ${m === 'fc' ? '<div class="key"><i style="background:#fff;border:1.5px solid #0d9488;transform:rotate(45deg);width:9px;height:9px;margin:0 3px"></i>สีขาวในจุด: ความน่าเชื่อถือต่ำ ยังไม่ได้ทดสอบย้อนหลัง</div>' : ''}
       <div class="key"><i style="border:1.5px dashed #dc2626"></i>จังหวัดเฝ้าระวังของกรมควบคุมโรค</div>
       <div class="key"><i style="background:repeating-linear-gradient(135deg,#cbd5e1 0 2px,transparent 2px 5px);border:1px solid #94a3b8"></i>ปลายน้ำ ยังไม่มีผลตรวจ</div>
       <div class="key"><i style="background:#a8b0bd;height:3px"></i>ไม่มีจุดตรวจใกล้ช่วงนี้</div>
@@ -842,12 +852,12 @@ class RiverMap {
   /* value of a station for this map; side L/R for the compare map */
   val(sid, side){
     if(this.mode === 'obs' || (this.mode === 'cmp' && side === 'L')){
-      const e = this.mode === 'obs' ? obsAt(sid, this.t) : (H[sid] || []).find(x => x.t_mid === this.t);
+      const bb = this.mode === 'cmp' ? btAt(sid, this.t) : null, e = this.mode === 'obs' ? obsAt(sid, this.t) : bb && (H[sid] || []).find(x => x.t_mid === bb.t);
       return e ? {c:cOf(e), txt:e.value_reported, ex:isEx(e), e, kind:'obs'} : null; }
     if(this.mode === 'fc'){ const f = fcOf(sid), hz = f && f.horizons && f.horizons[this.h-1]; return hz ? {c:hz.p50, txt:fmt(hz.p50), p:hz.prob_exceed, hz, low:hz.reliability !== 'normal', kind:'fc'} : null; }
-    const b = (BT[sid] || []).find(x => x.t === this.t); return b ? {c:b.p50, txt:fmt(b.p50), p:b.prob_exceed, b, kind:'fc'} : null; }
+    const b = btAt(sid, this.t); return b ? {c:b.p50, txt:fmt(b.p50), p:b.prob_exceed, b, kind:'fc'} : null; }
   status(ids, side){ ids = ids.filter(s => H[s]); if(!ids.length) return 'none';
-    const vs = ids.map(s => this.val(s, side)).filter(v => v && !v.low); if(!vs.length) return 'none';
+    const vs = ids.map(s => this.val(s, side)).filter(Boolean); if(!vs.length) return 'none';
     if(vs[0].kind === 'fc'){ const p = Math.max(...vs.map(v => v.p)); return p >= .5 ? 'red' : p >= .25 ? 'watch' : 'ok'; }
     if(vs.some(v => v.ex)) return 'red';
     if(this.mode === 'obs' && ids.some(s => { const e = obsAt(s, this.t); if(!e) return false; const l = H[s], i = l.indexOf(e); return l.slice(Math.max(0,i-3), i).some(isEx); })) return 'watch';
@@ -997,7 +1007,7 @@ class RiverMap {
     return `<b>${esc(s)} ${esc(o.river)}</b><div class="m">${o.tambon ? 'ต.' + esc(o.tambon) + ' ' : ''}อ.${esc(o.amphoe)} จ.${esc(o.province)}</div>${rows.join('')}<div class="m">หน่วย มก./ล. คลิกเพื่อดูกราฟ</div>`; }
   riverTip(h){ const rv = h.rv, place = placeOf(h.lon, h.lat);
     const up = rv.anc.filter(a => a.i <= h.i).slice(-1)[0], dn = rv.anc.find(a => a.i > h.i);
-    const fcv = s => { const f = fcOf(s), z = f && f.horizons && f.horizons[(this.mode === 'fc' ? this.h : 1) - 1]; return z && z.reliability === 'normal' ? {c:z.p50} : null; };
+    const fcv = s => { const f = fcOf(s), z = f && f.horizons && f.horizons[(this.mode === 'fc' ? this.h : 1) - 1]; return z ? {c:z.p50} : null; };
     const obsv = s => { const e = obsAt(s, this.mode === 'obs' ? this.t : LAST_T); return e ? {c:cOf(e)} : null; };
     let realP, fcP, realLab, fcLab;
     if(this.mode === 'cmp'){ realP = this.prof.L[rv.id]; fcP = this.prof.R[rv.id]; realLab = 'ค่าจริง ' + thDate(this.t,{day:'numeric',month:'short'}); fcLab = 'พยากรณ์ไว้'; }
@@ -1193,6 +1203,19 @@ function areaReport(pi, ai, ti){
 }
 
 /* ---------- tables: actual / forecast / compare (kept separate) ---------- */
+/* Google-style page numbers for long tables: group header rows (tr.grp) repeat on each page */
+function pager(tbl, size = 10){ const body = tbl.tBodies[0], rows = [...body.rows], data = rows.filter(r => !r.classList.contains('grp'));
+  let box = tbl.closest('.scroll').nextElementSibling; if(!(box && box.classList.contains('pager'))){ box = document.createElement('nav'); box.className = 'pager'; box.setAttribute('aria-label', 'เลือกหน้าของตาราง'); tbl.closest('.scroll').after(box); }
+  const pages = Math.ceil(data.length / size); if(pages <= 1){ box.innerHTML = ''; rows.forEach(r => r.hidden = false); return; }
+  const grpOf = new Map(); let g = null; for(const r of rows){ if(r.classList.contains('grp')) g = r; else grpOf.set(r, g); }
+  const go = (pg, focus) => { const on = new Set(data.slice((pg-1)*size, pg*size)); const gs = new Set([...on].map(r => grpOf.get(r)).filter(Boolean));
+    rows.forEach(r => r.hidden = !(on.has(r) || gs.has(r)));
+    const lo = Math.max(1, Math.min(pg - 4, pages - 9)), hi = Math.min(pages, lo + 9), nums = [];
+    for(let i = lo; i <= hi; i++) nums.push(`<button data-p="${i}"${i === pg ? ' aria-current="page"' : ''} aria-label="หน้า ${i}">${i}</button>`);
+    box.innerHTML = `<button data-p="${pg-1}" ${pg === 1 ? 'disabled' : ''}>‹ ก่อนหน้า</button>${nums.join('')}<button data-p="${pg+1}" ${pg === pages ? 'disabled' : ''}>ถัดไป ›</button><div class="info">แสดง ${(pg-1)*size+1}–${Math.min(pg*size, data.length)} จาก ${data.length} รายการ</div>`;
+    box.querySelectorAll('button[data-p]').forEach(b => b.onclick = () => { if(b.disabled || b.hasAttribute('aria-current')) return; go(+b.dataset.p, true); });
+    if(focus){ const top = tbl.closest('.scroll').getBoundingClientRect().top; if(top < 0) tbl.closest('.scroll').scrollIntoView({block:'start', behavior: reduce ? 'auto' : 'smooth'}); box.querySelector('[aria-current]').focus({preventScroll:true}); } };
+  go(1); }
 const sortIds = ids => ids.sort((a,b) => (ST[a].network+a).localeCompare(ST[b].network+b));
 const area = o => `${o.tambon ? 'ต.' + esc(o.tambon) + ' ' : ''}อ.${esc(o.amphoe)} จ.${esc(o.province)}`;
 function filters(){ for(const [id, fn] of [['#fObs', tableObs], ['#fFc', tableFc]]){ const el = $(id);
@@ -1210,19 +1233,19 @@ function tableObs(net){ const ids = sortIds(Object.keys(H).filter(s => ST[s] && 
   $('#tObs tbody').innerHTML = ids.map(s => { const o = ST[s], l = lastObs(s), n = H[s].filter(isEx).length, head = o.network !== g ? (g = o.network, `<tr class="grp"><td colspan="7">${esc(NET_TH[g])}</td></tr>`) : '';
     return head + `<tr><td data-l="จุดตรวจ"><span class="dot" style="background:${rgb(cOf(l))}"></span>${esc(s)}</td><td data-l="แม่น้ำ">${esc(o.river)}</td><td data-l="พื้นที่">${area(o)}</td>
       <td data-l="ค่าจริงล่าสุด" class="n" style="color:${isEx(l) ? '#b91c1c' : 'inherit'};font-weight:500">${esc(l.value_reported)}</td><td data-l="วันเก็บตัวอย่าง">${esc(thDate(l.t_mid))} <span class="sub" style="font-size:12px">ครั้งที่ ${l.round}</span></td>
-      <td data-l="ประวัติค่าจริง">${sparkObs(s)}</td><td data-l="เกินมาตรฐาน" class="n">${n} / ${H[s].length} ครั้ง</td></tr>`; }).join(''); }
+      <td data-l="ประวัติค่าจริง">${sparkObs(s)}</td><td data-l="เกินมาตรฐาน" class="n">${n} / ${H[s].length} ครั้ง</td></tr>`; }).join(''); pager($('#tObs')); }
 function tableFc(net){ const list = F.segment_forecast.filter(f => ST[f.station_id] && (net === 'all' || f.network === net)); const ids = sortIds(list.map(f => f.station_id)); let g = '';
   $('#tFc tbody').innerHTML = ids.map(s => { const f = fcOf(s), o = ST[s], head = f.network !== g ? (g = f.network, `<tr class="grp"><td colspan="5">${esc(NET_TH[g])}</td></tr>`) : '';
     const cell = (z, i) => `<td data-l="${['รอบหน้า','2 รอบข้างหน้า','3 รอบข้างหน้า'][i]}" class="n fcv"><b style="color:${z.prob_exceed >= .5 ? '#1d4ed8' : 'inherit'}">${fmt(z.p50)}</b> ${Math.round(z.prob_exceed*100)}%${z.reliability !== 'normal' ? '*' : ''}<small>${fmt(z.p10)}–${fmt(z.p90)} ${esc(thDate(z.target_date,{day:'numeric',month:'short',year:'2-digit'}))}</small></td>`;
-    return head + `<tr><td data-l="จุดตรวจ">${esc(s)} <span class="sub" style="font-size:12px">${esc(o.river)}</span></td><td data-l="พื้นที่">${area(o)}</td>${f.horizons.map(cell).join('')}</tr>`; }).join(''); }
-function tableCmp(t){ const ids = sortIds(Object.keys(BT).filter(s => ST[s] && BT[s].some(b => b.t === t)));
-  $('#tCmpCap').textContent = `วันเก็บตัวอย่าง ${thDate(t)}: ค่าจริงเทียบค่าที่พยากรณ์ไว้ (มก./ล.)`;
-  $('#tCmp tbody').innerHTML = ids.map(s => { const b = BT[s].find(x => x.t === t), o = ST[s], all = BT[s], meas = all.filter(x => x.obs_censor === 'none');
+    return head + `<tr><td data-l="จุดตรวจ">${esc(s)} <span class="sub" style="font-size:12px">${esc(o.river)}</span></td><td data-l="พื้นที่">${area(o)}</td>${f.horizons.map(cell).join('')}</tr>`; }).join(''); pager($('#tFc')); }
+function tableCmp(t){ const ids = sortIds(Object.keys(BT).filter(s => ST[s] && btAt(s, t))); let g = '';
+  $('#tCmpCap').textContent = `ผลตรวจล่าสุดของแต่ละจุด ณ ${thDate(t)} เทียบกับค่าที่พยากรณ์ไว้ล่วงหน้า (มก./ล.) แต่ละเครือข่ายเก็บตัวอย่างคนละวัน`;
+  $('#tCmp tbody').innerHTML = ids.map(s => { const b = btAt(s, t), o = ST[s], head = o.network !== g ? (g = o.network, `<tr class="grp"><td colspan="7">${esc(NET_TH[g])}</td></tr>`) : '', all = BT[s], meas = all.filter(x => x.obs_censor === 'none');
     const inb = meas.filter(x => x.in_band).length, cls = all.filter(x => x.obs_censor === 'none' ? ((x.obs_value > STD) === (x.p50 > STD)) : x.p50 <= STD).length;
     let res, ok; if(b.obs_censor === 'none'){ ok = b.in_band; res = ok ? 'อยู่ในช่วง' : b.obs_value > b.p90 ? 'จริงสูงกว่าช่วง' : 'จริงต่ำกว่าช่วง'; } else { ok = b.p50 <= STD; res = ok ? 'ไม่เกิน 0.01 ทั้งคู่' : 'พยากรณ์สูงกว่าจริง'; }
-    return `<tr><td data-l="จุดตรวจ">${esc(s)} <span class="sub" style="font-size:12px">${esc(o.river)}</span></td><td data-l="พื้นที่">${area(o)}</td><td data-l="ค่าจริง" class="n" style="font-weight:500">${esc(b.obs_reported)}</td>
+    return head + `<tr><td data-l="จุดตรวจ">${esc(s)} <span class="sub" style="font-size:12px">${esc(o.river)}</span></td><td data-l="พื้นที่">${area(o)}</td><td data-l="ค่าจริง" class="n" style="font-weight:500">${esc(b.obs_reported)}<small style="display:block;font-weight:400;color:var(--mute)">${esc(thDate(b.t,{day:'numeric',month:'short',year:'2-digit'}))}</small></td>
       <td data-l="พยากรณ์ไว้ P50" class="n fcv">${fmt(b.p50)}</td><td data-l="ช่วง P10–P90" class="n fcv">${fmt(b.p10)}–${fmt(b.p90)}</td><td data-l="ผล"><span class="badge ${ok ? 'b-ok' : 'b-watch'}">${res}</span></td>
-      <td data-l="ความแม่นยำทุกครั้ง" class="sub" style="font-size:13px">ทายเกิน/ไม่เกินถูก ${cls}/${all.length} อยู่ในช่วง ${inb}/${meas.length}</td></tr>`; }).join(''); }
+      <td data-l="ความแม่นยำทุกครั้ง" class="sub" style="font-size:13px">ทายเกิน/ไม่เกินถูก ${cls}/${all.length} อยู่ในช่วง ${inb}/${meas.length}</td></tr>`; }).join(''); pager($('#tCmp')); }
 
 /* ---------- metric cards ---------- */
 function cards(){
@@ -1283,11 +1306,11 @@ function compare(){
 function renderCompare(){
   const s = $('#cmpSel').value, o = ST[s], box = $('#cmpChart'), w = Math.max(320, box.clientWidth || 700), h = w < 500 ? 300 : 360;
   $('#cmpTag').textContent = `${o.river} จ.${o.province}`; box.innerHTML = tsChart(s, w, h);
-  const bt = BT[s] || [], more = $('#cmpMore'), all = more.dataset.all === '1', rows = bt.slice().reverse(), shown = all ? rows : rows.slice(0, 8);
-  more.style.display = rows.length > 8 ? '' : 'none'; more.textContent = all ? 'แสดงเฉพาะ 8 ครั้งล่าสุด' : `แสดงทุกครั้ง (${rows.length})`; more.onclick = () => { more.dataset.all = all ? '0' : '1'; renderCompare(); };
+  const bt = BT[s] || [], more = $('#cmpMore'), all = more.dataset.all === '1', rows = bt.slice().reverse(), shown = rows;
+  more.style.display = 'none'; more.textContent = all ? 'แสดงเฉพาะ 8 ครั้งล่าสุด' : `แสดงทุกครั้ง (${rows.length})`; more.onclick = () => { more.dataset.all = all ? '0' : '1'; renderCompare(); };
   $('#cmpTable tbody').innerHTML = shown.map(b => { let res, ok;
     if(b.obs_censor === 'none'){ ok = b.in_band; res = ok ? 'อยู่ในช่วงพยากรณ์' : b.obs_value > b.p90 ? 'ค่าจริงสูงกว่าช่วง' : 'ค่าจริงต่ำกว่าช่วง'; } else { ok = b.p50 <= STD; res = ok ? 'สอดคล้อง: ไม่เกิน 0.01 ทั้งคู่' : 'พยากรณ์สูงกว่าค่าจริง'; }
-    return `<tr><td data-l="วันเก็บตัวอย่าง">${esc(thDate(b.t))}</td><td data-l="ค่าจริง" class="n">${esc(b.obs_reported)}</td><td data-l="พยากรณ์ P50" class="n fc">${fmt(b.p50)}</td><td data-l="ช่วง P10–P90" class="n fc">${fmt(b.p10)}–${fmt(b.p90)}</td><td data-l="ผลการเทียบ"><span class="badge ${ok ? 'b-ok' : 'b-watch'}">${res}</span></td></tr>`; }).join(''); }
+    return `<tr><td data-l="วันเก็บตัวอย่าง">${esc(thDate(b.t))}</td><td data-l="ค่าจริง" class="n">${esc(b.obs_reported)}</td><td data-l="พยากรณ์ P50" class="n fc">${fmt(b.p50)}</td><td data-l="ช่วง P10–P90" class="n fc">${fmt(b.p10)}–${fmt(b.p90)}</td><td data-l="ผลการเทียบ"><span class="badge ${ok ? 'b-ok' : 'b-watch'}">${res}</span></td></tr>`; }).join(''); pager($('#cmpTable'), 8); }
 function scatter(){
   const box = $('#scatter'), w = Math.max(240, box.clientWidth || 280), h = w, pad = 34;
   const pts = Object.entries(BT).flatMap(([s, l]) => l.filter(b => b.obs_value != null).map(b => ({...b, s})));
